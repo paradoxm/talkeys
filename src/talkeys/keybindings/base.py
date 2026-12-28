@@ -44,6 +44,19 @@ class KeybindingBackend(ABC):
     def bind(self, targets: list[KeybindingTarget]) -> None:
         """Registers each target under a freshly allocated slot."""
 
+    @abstractmethod
+    def _binding(self, entry_settings) -> str:
+        """The key combination stored in one entry, "" if none."""
+
+    def find_binding(self, command: str) -> str:
+        """The key combination that runs `command` now, "" if none: the user
+        may have changed it in the desktop's settings since install."""
+        for entry in self._settings.get_strv(self.LIST_KEY):
+            entry_settings = self._entry_settings(entry)
+            if entry_settings.get_string("command") == command:
+                return self._binding(entry_settings)
+        return ""
+
     def unbind_matching(self, commands: set[str]) -> int:
         """Removes any existing custom shortcut whose command is in
         `commands`, leaving every other shortcut untouched. Returns how

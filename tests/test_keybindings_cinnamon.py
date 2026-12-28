@@ -118,3 +118,10 @@ def test_unbind_matching_does_not_invent_a_dummy_sentinel_that_was_never_there(b
     backend.unbind_matching({"/bin/toggle"})
 
     assert top_settings(registry).get_strv("custom-list") == []
+
+
+def test_find_binding_returns_the_current_key_combination_of_a_command(backend):
+    backend.bind([LANG_TARGET, TOGGLE_TARGET])
+
+    assert backend.find_binding("/bin/toggle") == "<Super>r"
+    assert backend.find_binding("/bin/unknown") == ""

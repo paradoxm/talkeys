@@ -22,6 +22,9 @@ class GnomeKeybindings(KeybindingBackend):
     def _entry_settings(self, path: str):
         return self._entry_settings_factory(ENTRY_SCHEMA, path)
 
+    def _binding(self, entry_settings) -> str:
+        return entry_settings.get_string("binding")
+
     def bind(self, targets: list[KeybindingTarget]) -> None:
         entries = list(self._settings.get_strv("custom-keybindings"))
 

@@ -1,7 +1,9 @@
 """Inserts text into the focused window through the clipboard: one paste
 keystroke instead of typing every character with xdotool, which floods the
 input method (ibus) with key events and can stall the whole X session."""
+import os
 import re
+import select
 import subprocess
 import time
 
@@ -22,26 +24,115 @@ TERMINAL_CLASSES = {
     "lxterminal",
     "org.wezfurlong.wezterm",
 }
-# How long the pasted text stays in the clipboard before the user's own
-# clipboard comes back: the target app reads it asynchronously.
-RESTORE_DELAY_SECONDS = 0.3
+# The window manager copies every new clipboard value right away; its read must
+# not be taken for the target app's.
+SETTLE_SECONDS = 0.2
+# A busy app handles the paste keystroke late, so a phrase stays in the
+# clipboard until the app has read it. Chromium apps read twice: at the
+# keystroke and again when the page really inserts the text.
+READS_PER_PASTE = 2
+# shortcut: an app that reads once is waited for this long, and one frozen for
+# longer gets the wrong text; raise it if phrases still go missing.
+READ_TIMEOUT_SECONDS = 3.0
 
 
-def paste(text: str) -> None:
-    # shortcut: only a text clipboard is restored; an image copied before
-    # dictating is lost. Save all targets with xclip -t if that matters.
-    previous = _read_clipboard()
-    _write_clipboard(text.encode())
-    subprocess.run(["xdotool", "key", "--clearmodifiers", _paste_keys()], check=False)
-    time.sleep(RESTORE_DELAY_SECONDS)
-    if previous is not None:
-        _write_clipboard(previous)
+class Paster:
+    """Pastes phrases one by one; `restore` gives the user's clipboard back
+    at the end of the session."""
+
+    def __init__(self) -> None:
+        self._owner: subprocess.Popen[bytes] | None = None
+        self._previous: bytes | None = None
+        self._text = b""
+        self._deadline = 0.0
+        self._reads = 0
+
+    def paste(self, text: str) -> None:
+        # shortcut: only a text clipboard is restored; an image copied before
+        # dictating is lost. Save all targets with xclip -t if that matters.
+        self._wait_until_read()
+        old_owner = self._owner
+        if not self._owns_clipboard():
+            self._previous = _read_clipboard()
+        self._text = text.encode()
+        self._owner = _serve_clipboard(self._text)
+        if old_owner is not None:
+            _end(old_owner)
+        while self._count_reads(SETTLE_SECONDS):
+            pass
+        self._reads = 0
+        subprocess.run(["xdotool", "key", "--clearmodifiers", _paste_keys()], check=False)
+        self._deadline = time.monotonic() + READ_TIMEOUT_SECONDS
+
+    def restore(self) -> None:
+        if self._owner is None:
+            return
+        self._wait_until_read()
+        if self._owns_clipboard():
+            # A phrase nobody read stays available for a manual paste.
+            if self._previous is None or not self._reads:
+                _write_clipboard(self._text)
+            else:
+                _write_clipboard(self._previous)
+        _end(self._owner)
+        self._owner = None
+
+    def _owns_clipboard(self) -> bool:
+        # xclip exits by itself once anything else is copied.
+        return self._owner is not None and self._owner.poll() is None
+
+    def _wait_until_read(self) -> None:
+        while self._owns_clipboard() and self._reads < READS_PER_PASTE:
+            if not self._count_reads(max(0.0, self._deadline - time.monotonic())):
+                return
+
+    def _count_reads(self, timeout: float) -> int:
+        """Waits up to `timeout` for the clipboard to be read; 0 if it wasn't."""
+        assert self._owner is not None and self._owner.stderr is not None
+        log = self._owner.stderr.fileno()
+        if not select.select([log], [], [], timeout)[0]:
+            return 0
+        reads = os.read(log, 4096).count(b"\n")
+        self._reads += reads
+        return reads
+
+
+def _serve_clipboard(data: bytes) -> subprocess.Popen[bytes]:
+    # With -verbose xclip stays in the foreground and logs a line per read.
+    owner = subprocess.Popen(
+        ["xclip", "-verbose", "-selection", "clipboard", "-i"],
+        stdin=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        bufsize=0,
+    )
+    assert owner.stdin is not None and owner.stderr is not None
+    owner.stdin.write(data)
+    owner.stdin.close()
+    for line in owner.stderr:
+        if b"request number 1" in line:
+            break  # it owns the clipboard now
+    return owner
+
+
+def _end(owner: subprocess.Popen[bytes]) -> None:
+    # Replaced as the clipboard's owner, xclip exits by itself. Killing it right
+    # away can make the window manager put its text back over the new one.
+    try:
+        owner.wait(timeout=1)
+    except subprocess.TimeoutExpired:
+        owner.kill()
+        owner.wait()
+    assert owner.stderr is not None
+    owner.stderr.close()
 
 
 def _read_clipboard() -> bytes | None:
-    result = subprocess.run(
-        ["xclip", "-selection", "clipboard", "-o"], capture_output=True, timeout=2, check=False
-    )
+    try:
+        result = subprocess.run(
+            ["xclip", "-selection", "clipboard", "-o"], capture_output=True, timeout=2, check=False
+        )
+    except subprocess.TimeoutExpired:
+        return None  # the app that owns the clipboard hangs; the phrase matters more
     return result.stdout if result.returncode == 0 else None
 
 

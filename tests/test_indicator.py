@@ -17,6 +17,9 @@ def indicator(monkeypatch):
     fake_watchdog = MagicMock()
     monkeypatch.setattr(indicator_module, "SilenceWatchdog", MagicMock(return_value=fake_watchdog))
     monkeypatch.setattr(indicator_module, "Dictation", MagicMock())
+    monkeypatch.setattr(indicator_module, "Paster", MagicMock())
+    # The real backend would read this desktop's settings.
+    monkeypatch.setattr(indicator_module.keybindings, "get_backend", lambda: None)
     window = Indicator()
     yield window, fake_watchdog
     window.destroy()
@@ -56,10 +59,11 @@ def test_shutdown_stops_the_microphone_before_pasting_the_last_phrase(indicator)
     fake_watchdog.stop.side_effect = lambda: calls.append("stop microphone")
     fake_watchdog.join.side_effect = lambda: calls.append("wait for microphone")
     indicator_module.Dictation.return_value.finish.side_effect = lambda: calls.append("finish")
+    indicator_module.Paster.return_value.restore.side_effect = lambda: calls.append("restore")
 
     window.shutdown()
 
-    assert calls == ["stop microphone", "wait for microphone", "finish"]
+    assert calls == ["stop microphone", "wait for microphone", "finish", "restore"]
 
 
 def test_dictation_uses_the_model_for_the_current_language(monkeypatch, indicator):
@@ -156,6 +160,48 @@ def test_showing_the_window_realizes_it_without_raising(indicator):
         Gtk.main_iteration()
 
     assert window.get_realized()
+
+
+def test_only_the_close_button_takes_the_mouse(monkeypatch, indicator):
+    window, _fake_watchdog = indicator
+    gdk_window = MagicMock()
+    monkeypatch.setattr(window, "get_window", lambda: gdk_window)
+    surface = cairo.ImageSurface(cairo.FORMAT_ARGB32, indicator_module.WIDTH, indicator_module.HEIGHT)
+
+    window._on_draw(window, cairo.Context(surface))
+    window._on_draw(window, cairo.Context(surface))
+
+    gdk_window.input_shape_combine_region.assert_called_once()  # only when the button moves
+    extents = gdk_window.input_shape_combine_region.call_args.args[0].get_extents()
+    assert (extents.x, extents.y, extents.width, extents.height) == window._wave.button
+
+
+def test_the_mouse_over_the_button_is_remembered_until_it_leaves(indicator):
+    window, _fake_watchdog = indicator
+
+    window._on_hover(window, None, True)
+    assert window._hover is True
+    window._on_hover(window, None, False)
+    assert window._hover is False
+
+
+def test_a_click_on_the_button_ends_the_session(monkeypatch, indicator):
+    window, _fake_watchdog = indicator
+    scheduled = []
+    monkeypatch.setattr(indicator_module.GLib, "idle_add", scheduled.append)
+
+    window._on_close_clicked(window, None)
+
+    assert scheduled == [window._end_session_and_quit]
+
+
+@pytest.mark.parametrize(("binding", "label"), [("<Super>r", "Super+R"), ("", "")])
+def test_the_hint_is_the_hotkey_bound_in_the_system(monkeypatch, binding, label):
+    backend = MagicMock()
+    backend.find_binding.return_value = binding
+    monkeypatch.setattr(indicator_module.keybindings, "get_backend", lambda: backend)
+
+    assert indicator_module._toggle_hotkey() == label
 
 
 def test_drawing_the_wave_does_not_raise(indicator):

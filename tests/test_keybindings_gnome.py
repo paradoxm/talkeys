@@ -108,3 +108,10 @@ def test_unbind_matching_on_an_empty_list_removes_nothing(backend, registry):
 
     assert removed_count == 0
     assert top_settings(registry).get_strv("custom-keybindings") == []
+
+
+def test_find_binding_returns_the_current_key_combination_of_a_command(backend):
+    backend.bind([LANG_TARGET, TOGGLE_TARGET])
+
+    assert backend.find_binding("/bin/toggle") == "<Super>r"
+    assert backend.find_binding("/bin/unknown") == ""

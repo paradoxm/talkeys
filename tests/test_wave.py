@@ -5,11 +5,11 @@ from talkeys.indicator import HEIGHT, WIDTH
 from talkeys.wave import MAX_TEXT_WIDTH, Wave, _layout, voice_level
 
 
-def play(wave, start=0.0, seconds=2.0, level=0.0, text="", loading=False):
+def play(wave, start=0.0, seconds=2.0, level=0.0, text="", loading=False, hover=False):
     """Draws `seconds` at 30 fps; returns the last frame's rows of pixels (BGRA)."""
     for frame in range(int(seconds * 30)):
         surface = cairo.ImageSurface(cairo.FORMAT_ARGB32, WIDTH, HEIGHT)
-        wave.draw(cairo.Context(surface), WIDTH, HEIGHT, start + frame / 30, level, text, loading)
+        wave.draw(cairo.Context(surface), WIDTH, HEIGHT, start + frame / 30, level, text, loading, hover)
     surface.flush()
     data, stride = bytes(surface.get_data()), surface.get_stride()
     return [data[row * stride : (row + 1) * stride] for row in range(HEIGHT)]
@@ -67,3 +67,22 @@ def test_a_long_draft_keeps_its_newest_words_in_two_lines(text):
     assert layout.get_pixel_size()[0] <= MAX_TEXT_WIDTH
     assert layout.get_text().startswith("…")
     assert layout.get_text().endswith(text[-10:])
+
+
+def test_the_hotkey_shows_above_the_card_only_while_the_button_is_hovered():
+    wave = Wave(hint="Super+R")
+    above_card = HEIGHT - 5 - 44 - 15
+
+    assert not any(play(wave)[above_card])
+    assert any(play(wave, start=2.0, hover=True)[above_card])
+
+
+def test_the_button_stays_put_while_hovered_even_if_the_draft_grows():
+    wave = Wave()
+    play(wave)
+    button = wave.button
+
+    play(wave, start=2.0, text="Привет, это черновик подлиннее", hover=True)
+    assert wave.button == button
+    play(wave, start=4.0, text="Привет, это черновик подлиннее")
+    assert wave.button != button

@@ -1,9 +1,13 @@
+import io
+import os
 import subprocess
+import threading
 from unittest.mock import MagicMock
 
 import pytest
 
 from talkeys import paste
+from talkeys.paste import Paster
 
 
 class FakeX:
@@ -13,7 +17,10 @@ class FakeX:
         self.clipboard = clipboard
         self.wm_class = wm_class
         self.keys: list[str] = []
-        self.clipboard_at_paste: bytes | None = None
+        self.inserted: list[bytes | None] = []
+        self.reads = 2
+        self.pending = 0
+        self.user_copies: bytes | None = None
 
     def run(self, command, input=None, **_kwargs):
         tool = command[0]
@@ -30,28 +37,59 @@ class FakeX:
             return MagicMock(returncode=0, stdout=f"WM_CLASS(STRING) = {self.wm_class}\n")
         if command[:2] == ["xdotool", "key"]:
             self.keys.append(command[-1])
-            self.clipboard_at_paste = self.clipboard
+            if self.user_copies is not None:
+                self.clipboard = self.user_copies
+                self.owner.poll.return_value = 0
+            else:
+                self.pending = self.reads
+                self.app_reads()
             return MagicMock(returncode=0)
         raise AssertionError(f"unexpected command {command}")
+
+    def app_reads(self):
+        """The app reads the clipboard `reads` times; the last read is what it inserts."""
+        if self.pending:
+            self.inserted.append(self.clipboard)
+            os.write(self.log, b"  Waiting for selection request number 3\n" * self.pending)
+            self.pending = 0
+
+    def popen(self, _command, **_kwargs):
+        """The xclip that serves a phrase; the window manager reads it at once."""
+        read_end, self.log = os.pipe()
+        os.write(self.log, b"Connected\n  Waiting for selection request number 1\n")
+        os.write(self.log, b"  Waiting for selection request number 2\n")
+        self.owner = MagicMock(stderr=io.FileIO(read_end))
+        self.owner.poll.return_value = None
+        self.owner.stdin.write.side_effect = lambda data: setattr(self, "clipboard", data)
+        return self.owner
 
 
 @pytest.fixture
 def fake_x(monkeypatch):
     fake = FakeX()
     monkeypatch.setattr(subprocess, "run", fake.run)
-    monkeypatch.setattr(paste.time, "sleep", MagicMock())
+    monkeypatch.setattr(subprocess, "Popen", fake.popen)
+    monkeypatch.setattr(paste, "SETTLE_SECONDS", 0.01)
+    monkeypatch.setattr(paste, "READ_TIMEOUT_SECONDS", 0.05)
     return fake
 
 
-def test_pastes_the_text_through_the_clipboard(fake_x):
-    paste.paste("Привет, мир.")
+def paste_all(*phrases):
+    paster = Paster()
+    for phrase in phrases:
+        paster.paste(phrase)
+    paster.restore()
 
-    assert fake_x.clipboard_at_paste == "Привет, мир.".encode()
+
+def test_pastes_the_text_through_the_clipboard(fake_x):
+    paste_all("Привет, мир.")
+
+    assert fake_x.inserted == ["Привет, мир.".encode()]
     assert fake_x.keys == ["ctrl+v"]
 
 
 def test_restores_the_previous_clipboard(fake_x):
-    paste.paste("Привет")
+    paste_all("Привет")
 
     assert fake_x.clipboard == b"old"
 
@@ -59,15 +97,90 @@ def test_restores_the_previous_clipboard(fake_x):
 def test_an_empty_or_non_text_clipboard_is_left_with_the_pasted_text(fake_x):
     fake_x.clipboard = None
 
-    paste.paste("Привет")
+    paste_all("Привет")
 
     assert fake_x.clipboard == "Привет".encode()
+
+
+def test_the_next_phrase_waits_until_a_busy_app_has_read_the_last_one(monkeypatch, fake_x):
+    monkeypatch.setattr(paste, "READ_TIMEOUT_SECONDS", 5)
+    key = fake_x.run
+
+    def run(command, **kwargs):
+        if command[:2] == ["xdotool", "key"]:
+            fake_x.pending = 2
+            threading.Timer(0.1, fake_x.app_reads).start()
+            return MagicMock(returncode=0)
+        return key(command, **kwargs)
+
+    monkeypatch.setattr(subprocess, "run", run)
+
+    paste_all("раз", " два")
+
+    assert fake_x.inserted == ["раз".encode(), " два".encode()]
+    assert fake_x.clipboard == b"old"
+
+
+def test_an_app_that_reads_once_still_gets_every_phrase(fake_x):
+    fake_x.reads = 1
+
+    paste_all("раз", " два")
+
+    assert fake_x.inserted == ["раз".encode(), " два".encode()]
+    assert fake_x.clipboard == b"old"
+
+
+def test_a_session_without_phrases_leaves_the_clipboard_alone(fake_x):
+    paste_all()
+
+    assert fake_x.clipboard == b"old"
+
+
+def test_an_xclip_that_does_not_exit_is_killed(fake_x):
+    paster = Paster()
+    paster.paste("Привет")
+    fake_x.owner.wait.side_effect = [subprocess.TimeoutExpired("xclip", 1), 0]
+
+    paster.restore()
+
+    fake_x.owner.kill.assert_called_once()
+
+
+def test_a_phrase_nobody_read_stays_in_the_clipboard(fake_x):
+    fake_x.reads = 0
+
+    paste_all("Привет")
+
+    assert fake_x.clipboard == "Привет".encode()
+
+
+def test_something_the_user_copied_meanwhile_is_kept(fake_x):
+    fake_x.user_copies = b"new"
+
+    paste_all("Привет")
+
+    assert fake_x.clipboard == b"new"
+
+
+def test_a_hung_clipboard_owner_does_not_lose_the_phrase(monkeypatch, fake_x):
+    real_run = fake_x.run
+
+    def run(command, **kwargs):
+        if command[0] == "xclip" and "-o" in command:
+            raise subprocess.TimeoutExpired(command, 2)
+        return real_run(command, **kwargs)
+
+    monkeypatch.setattr(subprocess, "run", run)
+
+    paste_all("Привет")
+
+    assert fake_x.inserted == ["Привет".encode()]
 
 
 def test_terminals_get_ctrl_shift_v(fake_x):
     fake_x.wm_class = '"gnome-terminal-server", "Gnome-terminal"'
 
-    paste.paste("ls")
+    paste_all("ls")
 
     assert fake_x.keys == ["ctrl+shift+v"]
 
@@ -82,6 +195,6 @@ def test_no_focused_window_falls_back_to_ctrl_v(monkeypatch, fake_x):
 
     monkeypatch.setattr(subprocess, "run", run)
 
-    paste.paste("Привет")
+    paste_all("Привет")
 
     assert fake_x.keys == ["ctrl+v"]
