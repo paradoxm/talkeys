@@ -1,4 +1,4 @@
-"""Offline speech-to-text via onnx-asr: GigaAM-v3 for Russian (punctuation
+"""Offline speech-to-text via onnx-asr: GigaAM-v4 for Russian (punctuation
 and capitalization built in), Parakeet TDT v3 for English. Models are
 downloaded from Hugging Face into `paths.MODELS_DIR` on first use (install.sh
 does it up front) — plain files, not the shared Hugging Face cache, whose
@@ -13,10 +13,10 @@ from . import paths
 
 SAMPLE_RATE: Final = 16000
 BYTES_PER_SECOND = SAMPLE_RATE * 2  # mono s16le
-# (onnx-asr model name, quantization). Parakeet's full-precision encoder is
-# 2.4GB; int8 is a quarter of that and plenty for English.
+# (onnx-asr model name, quantization). int8 takes about a third of the memory
+# of full precision, and is still more accurate than the GigaAM-v3 it replaced.
 MODEL_BY_LANG = {
-    "ru": ("gigaam-v3-e2e-rnnt", None),
+    "ru": ("gigaam-v4-e2e-rnnt", "int8"),
     "en": ("nemo-parakeet-tdt-0.6b-v3", "int8"),
 }
 # onnx-asr's own rule for gluing tokens into text: a token's leading space

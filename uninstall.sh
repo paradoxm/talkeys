@@ -16,9 +16,9 @@ echo "==> Removing files"
 # Only what Talkeys put there: these folders are plain nerd-dictation's too
 # (Talkeys used to run on it), so a user's own models or hook must survive.
 rm -rf "$APP_DIR/venv" "$APP_DIR/dictate.log" "$CONFIG_DIR/lang" "$CONFIG_DIR/__pycache__" \
-  "$APP_DIR/models/gigaam-v3-e2e-rnnt" "$APP_DIR/models/nemo-parakeet-tdt-0.6b-v3"
-# Left behind by Talkeys versions that ran on nerd-dictation + VOSK.
-rm -rf "$APP_DIR/nerd-dictation" \
+  "$APP_DIR/models/gigaam-v4-e2e-rnnt" "$APP_DIR/models/nemo-parakeet-tdt-0.6b-v3"
+# Left behind by older Talkeys versions (GigaAM-v3; nerd-dictation + VOSK).
+rm -rf "$APP_DIR/nerd-dictation" "$APP_DIR/models/gigaam-v3-e2e-rnnt" \
   "$APP_DIR/models/vosk-model-small-en-us-0.15" "$APP_DIR/models/vosk-model-small-ru-0.22"
 if grep -qs "talkeys" "$CONFIG_DIR/nerd-dictation.py"; then
   rm -f "$CONFIG_DIR/nerd-dictation.py"

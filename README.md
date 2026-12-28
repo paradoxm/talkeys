@@ -6,9 +6,9 @@ punctuation and capital letters — is pasted wherever your cursor is (a text
 editor, a terminal, Claude Code, a browser field). Everything runs locally
 on the CPU; no audio leaves the machine.
 
-- **Russian:** [GigaAM-v3](https://github.com/salute-developers/GigaAM)
-  (`gigaam-v3-e2e-rnnt`, SberDevices) — punctuation and capitalization are
-  built into the model.
+- **Russian:** [GigaAM-v4](https://github.com/salute-developers/GigaAM)
+  (`gigaam-v4-e2e-rnnt`, SberDevices, int8 build) — punctuation and
+  capitalization are built into the model.
 - **English:** [Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3)
   (NVIDIA, int8 build).
 - Both run through [onnx-asr](https://github.com/istupakov/onnx-asr) on
@@ -54,9 +54,11 @@ Super+R ─► talkeys-toggle ─► talkeys-indicator process (one per session)
 
 ## Requirements
 
+- Python 3.11 or newer.
 - Linux with X11 (`xclip`, `xdotool`, `xprop`). Wayland is not supported.
 - PulseAudio or PipeWire (`parec`).
-- ~1.5GB of disk for the models, ~1.5GB of RAM while recording.
+- ~1GB of disk for the models. RAM while recording: ~0.6GB for Russian,
+  ~1.4GB for English; none between recordings.
 - Cinnamon (Linux Mint) or GNOME (stock Ubuntu) for automatic hotkey
   binding. Other desktops: bind the two commands manually (see below).
 - apt-based distro for the automated installer (Debian/Ubuntu/Mint). Other
@@ -130,8 +132,9 @@ Errors from the recording process (e.g. a model that failed to load) go to
 ./update.sh
 ```
 
-Upgrades the installed Talkeys package in place. Models, config, and bound
-hotkeys are untouched.
+Upgrades the installed Talkeys package in place, downloads a speech model if
+the new version uses a different one, and removes the one it replaced. Config
+and bound hotkeys are untouched.
 
 ## Uninstall
 
@@ -179,7 +182,7 @@ a release.
 
 - [onnx-asr](https://github.com/istupakov/onnx-asr) and
   [onnxruntime](https://onnxruntime.ai/) — run the speech models.
-- [GigaAM-v3](https://github.com/salute-developers/GigaAM) (Russian) and
+- [GigaAM-v4](https://github.com/salute-developers/GigaAM) (Russian) and
   [Parakeet TDT v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3)
   (English) — the speech models.
 - [xclip](https://github.com/astrand/xclip) and
