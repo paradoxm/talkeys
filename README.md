@@ -20,7 +20,9 @@ on the CPU; no audio leaves the machine.
   capitalization are built into the model.
 - **English:** [Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3)
   (NVIDIA, int8 build).
-- Both run through [onnx-asr](https://github.com/istupakov/onnx-asr) on
+- [Silero VAD](https://github.com/snakers4/silero-vad) tells when you speak and
+  when you pause, even in a noisy room.
+- All run through [onnx-asr](https://github.com/istupakov/onnx-asr) on
   onnxruntime. No GPU needed.
 
 ## How it works
@@ -28,8 +30,8 @@ on the CPU; no audio leaves the machine.
 ```
 Super+R ─► talkeys-toggle ─► talkeys-indicator process (one per session)
                               │
-   parec (microphone, 16 kHz) ┤ watchdog.py: 0.2 s chunks, speech/silence by
-                              │   loudness against the room's own noise
+   parec (microphone, 16 kHz) ┤ watchdog.py: 0.2 s chunks, tells speech
+                              │   from room noise with a small neural detector
                               ▼
                              dictation.py: collects a phrase until a ~0.8 s pause
                               │   ├─ while you talk: re-recognizes the phrase
@@ -174,7 +176,7 @@ older nerd-dictation-based versions of Talkeys are removed too.
 | `wave.py` | How the overlay looks: the wave, the draft text, the close button |
 | `watchdog.py` | Microphone capture, speech/silence per chunk, auto-stop |
 | `dictation.py` | Phrases, live draft, context, paste order |
-| `stt.py` | Model loading and recognition (`onnx-asr`) |
+| `stt.py` | Model loading, recognition and speech detection (`onnx-asr`) |
 | `text_processing.py` | Joining phrases into running text |
 | `paste.py` | Clipboard paste into the focused window |
 | `audio.py` | Loudness (RMS) of a chunk of audio |

@@ -47,7 +47,7 @@ fi
 "$APP_DIR/venv/bin/pip" install --quiet --upgrade "$SCRIPT_DIR"
 
 echo "==> Downloading speech models (Russian + English, ~1GB, into $APP_DIR/models)"
-"$APP_DIR/venv/bin/python" -c 'from talkeys import stt; [stt.load(lang) for lang in stt.MODEL_BY_LANG]'
+"$APP_DIR/venv/bin/python" -c 'from talkeys import stt; [stt.load(lang) for lang in stt.MODEL_BY_LANG]; stt.load_speech_detector()'
 
 [ -f "$CONFIG_DIR/lang" ] || echo ru > "$CONFIG_DIR/lang"
 

@@ -18,7 +18,8 @@ class FakeX:
         self.wm_class = wm_class
         self.keys: list[str] = []
         self.inserted: list[bytes | None] = []
-        self.reads = 2
+        self.reads = 1
+        self.wm_pid = "_NET_WM_PID:  not found.\n"
         self.pending = 0
         self.user_copies: bytes | None = None
 
@@ -34,6 +35,8 @@ class FakeX:
         if command[:2] == ["xdotool", "getactivewindow"]:
             return MagicMock(returncode=0, stdout="123\n")
         if tool == "xprop":
+            if command[-1] == "_NET_WM_PID":
+                return MagicMock(returncode=0, stdout=self.wm_pid)
             return MagicMock(returncode=0, stdout=f"WM_CLASS(STRING) = {self.wm_class}\n")
         if command[:2] == ["xdotool", "key"]:
             self.keys.append(command[-1])
@@ -104,6 +107,7 @@ def test_an_empty_or_non_text_clipboard_is_left_with_the_pasted_text(fake_x):
 
 def test_the_next_phrase_waits_until_a_busy_app_has_read_the_last_one(monkeypatch, fake_x):
     monkeypatch.setattr(paste, "READ_TIMEOUT_SECONDS", 5)
+    monkeypatch.setattr(paste, "_is_chromium", lambda _window: True)
     key = fake_x.run
 
     def run(command, **kwargs):
@@ -121,13 +125,31 @@ def test_the_next_phrase_waits_until_a_busy_app_has_read_the_last_one(monkeypatc
     assert fake_x.clipboard == b"old"
 
 
-def test_an_app_that_reads_once_still_gets_every_phrase(fake_x):
-    fake_x.reads = 1
+def test_an_app_that_reads_once_is_not_waited_for_any_longer(monkeypatch, fake_x):
+    monkeypatch.setattr(paste, "READ_TIMEOUT_SECONDS", 60)
 
-    paste_all("раз", " два")
+    paste_all("раз", " два")  # would hang for a minute otherwise
 
     assert fake_x.inserted == ["раз".encode(), " два".encode()]
     assert fake_x.clipboard == b"old"
+
+
+def test_chromium_apps_are_known_by_the_file_next_to_their_executable(monkeypatch, tmp_path, fake_x):
+    (tmp_path / "chrome_100_percent.pak").touch()
+    monkeypatch.setattr(paste.Path, "resolve", lambda _path: tmp_path / "chrome")
+
+    assert not paste._is_chromium("123")  # no process id on the window
+    fake_x.wm_pid = "_NET_WM_PID(CARDINAL) = 42\n"
+    assert paste._is_chromium("123")
+    (tmp_path / "chrome_100_percent.pak").unlink()
+    assert not paste._is_chromium("123")
+
+
+def test_an_unreadable_process_is_not_taken_for_chromium(monkeypatch, fake_x):
+    fake_x.wm_pid = "_NET_WM_PID(CARDINAL) = 42\n"
+    monkeypatch.setattr(paste.Path, "resolve", MagicMock(side_effect=PermissionError))
+
+    assert not paste._is_chromium("123")
 
 
 def test_a_session_without_phrases_leaves_the_clipboard_alone(fake_x):
