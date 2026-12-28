@@ -1,6 +1,15 @@
 # CHANGELOG
 
 
+## v0.4.0 (2026-12-28)
+
+### Features
+
+- Overlay wave that follows the voice, logo and demo in the README
+  ([#6](https://github.com/paradoxm/talkeys/pull/6),
+  [`fdd7fe7`](https://github.com/paradoxm/talkeys/commit/fdd7fe7e107961f6a4fe6f42ff4faad709456d31))
+
+
 ## v0.3.0 (2026-12-28)
 
 ### Documentation
