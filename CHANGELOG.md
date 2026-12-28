@@ -1,6 +1,15 @@
 # CHANGELOG
 
 
+## v0.4.3 (2026-12-28)
+
+### Bug Fixes
+
+- Read the microphone every 0.2 s, not in 2 s bursts
+  ([#9](https://github.com/paradoxm/talkeys/pull/9),
+  [`ca1b9c4`](https://github.com/paradoxm/talkeys/commit/ca1b9c41d1e4b128eb7a005a591828369767d5d6))
+
+
 ## v0.4.2 (2026-12-28)
 
 ### Bug Fixes
