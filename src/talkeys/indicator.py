@@ -1,31 +1,26 @@
-"""A borderless, click-through overlay shown while recording: an animated
-wave, and above it the draft of the phrase being spoken. Owns the session:
-the microphone capture (watchdog.py) and the dictation (dictation.py), so
-auto-stop is a plain in-process call, not IPC to a separate process."""
-import math
+"""A borderless, click-through overlay shown while recording: a wave that
+follows the voice, and above it the draft of the phrase being spoken (drawn
+by wave.py). Owns the session: the microphone capture (watchdog.py) and the
+dictation (dictation.py), so auto-stop is a plain in-process call, not IPC to
+a separate process."""
 import time
+from collections.abc import Callable
 
 import cairo
 import gi
 
 gi.require_version("Gtk", "3.0")
 gi.require_version("Gdk", "3.0")
-gi.require_version("Pango", "1.0")
-gi.require_version("PangoCairo", "1.0")
-from gi.repository import Gdk, GLib, Gtk, Pango, PangoCairo
+from gi.repository import Gdk, GLib, Gtk
 
-from . import paste, paths, recorder, stt
+from . import audio, paste, paths, recorder, stt
 from .dictation import Dictation
 from .watchdog import SilenceWatchdog
+from .wave import Wave, voice_level
 
 WIDTH = 640
-TEXT_HEIGHT = 56
-WAVE_HEIGHT = 48
-HEIGHT = TEXT_HEIGHT + WAVE_HEIGHT
-WAVE_WIDTH = 220
-BAR_COUNT = 24
-PREVIEW_MAX_CHARS = 120  # about two lines; older words scroll off the left
-REDRAW_INTERVAL_MS = 80
+HEIGHT = 112
+REDRAW_INTERVAL_MS = 33
 
 
 class Indicator(Gtk.Window):
@@ -48,18 +43,20 @@ class Indicator(Gtk.Window):
         self.connect("draw", self._on_draw)
         self.connect("realize", self._on_realize)
 
-        self._start_time = time.time()
+        self._wave = Wave()
+        self._level = 0.0
+        self._loading = True
         self._preview = ""
         GLib.timeout_add(REDRAW_INTERVAL_MS, self._on_tick)
 
         lang = paths.get_lang()
         self._dictation = Dictation(
-            load_transcriber=lambda: stt.load(lang),
+            load_transcriber=lambda: self._load_model(lang),
             paste=paste.paste,
             on_preview=lambda text: GLib.idle_add(self._set_preview, text),
         )
         self._watchdog = SilenceWatchdog(
-            on_auto_stop=self._on_auto_stop, on_chunk=self._dictation.feed
+            on_auto_stop=self._on_auto_stop, on_chunk=self._on_chunk
         )
         self._watchdog.start()
 
@@ -108,6 +105,15 @@ class Indicator(Gtk.Window):
         Gtk.main_quit()
         return False
 
+    def _load_model(self, lang: str) -> Callable[[bytes, bytes], str]:
+        transcribe = stt.load(lang)
+        self._loading = False
+        return transcribe
+
+    def _on_chunk(self, chunk: bytes, silent: bool) -> None:
+        self._level = 0.0 if silent else voice_level(audio.rms(chunk))
+        self._dictation.feed(chunk, silent)
+
     def _set_preview(self, text: str) -> bool:
         self._preview = text
         return False
@@ -117,45 +123,7 @@ class Indicator(Gtk.Window):
         cr.set_source_rgba(0, 0, 0, 0)
         cr.paint()
 
-        if self._preview:
-            self._draw_preview(cr)
-
-        elapsed = time.time() - self._start_time
-        center_x = WIDTH / 2
-        half_wave = WAVE_WIDTH / 2
-        for bar_index in range(BAR_COUNT):
-            fraction = bar_index / (BAR_COUNT - 1)
-            x = center_x - half_wave + 10 + fraction * (WAVE_WIDTH - 20)
-            distance_from_center = abs(x - center_x) / half_wave
-            phase = elapsed * 6.0 - distance_from_center * 5.0
-            amplitude = (0.35 + 0.65 * max(0.0, 1.0 - distance_from_center)) * (
-                0.5 + 0.5 * math.sin(phase)
-            )
-            bar_height = 4 + amplitude * (WAVE_HEIGHT - 14)
-
-            hue_shift = 0.5 + 0.5 * math.sin(elapsed * 1.3 + fraction * 3.0)
-            cr.set_source_rgba(0.45 + 0.35 * hue_shift, 0.25 + 0.2 * (1 - hue_shift), 0.95, 0.75)
-            cr.set_line_width(4)
-            cr.set_line_cap(cairo.LINE_CAP_ROUND)
-            wave_middle = TEXT_HEIGHT + WAVE_HEIGHT / 2
-            cr.move_to(x, wave_middle - bar_height / 2)
-            cr.line_to(x, wave_middle + bar_height / 2)
-            cr.stroke()
-
+        self._wave.draw(
+            cr, WIDTH, HEIGHT, time.monotonic(), self._level, self._preview, self._loading
+        )
         return False
-
-    def _draw_preview(self, cr) -> None:
-        text = self._preview
-        if len(text) > PREVIEW_MAX_CHARS:
-            text = "…" + text[-PREVIEW_MAX_CHARS:]
-        cr.set_source_rgba(0.08, 0.08, 0.12, 0.8)
-        cr.rectangle(0, 0, WIDTH, TEXT_HEIGHT)
-        cr.fill()
-        layout = PangoCairo.create_layout(cr)
-        layout.set_font_description(Pango.FontDescription.from_string("Sans 13"))
-        layout.set_width((WIDTH - 24) * Pango.SCALE)
-        layout.set_wrap(Pango.WrapMode.WORD_CHAR)
-        layout.set_text(text, -1)
-        cr.set_source_rgba(1, 1, 1, 0.95)
-        cr.move_to(12, 6)
-        PangoCairo.show_layout(cr, layout)

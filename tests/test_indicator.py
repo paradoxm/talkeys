@@ -31,8 +31,23 @@ def test_construction_starts_the_silence_watchdog(indicator):
 def test_the_watchdog_feeds_its_audio_to_the_dictation(indicator):
     _window, _fake_watchdog = indicator
 
-    watchdog_kwargs = indicator_module.SilenceWatchdog.call_args.kwargs
-    assert watchdog_kwargs["on_chunk"] == indicator_module.Dictation.return_value.feed
+    chunk = b"\x00\x10" * 3200
+
+    indicator_module.SilenceWatchdog.call_args.kwargs["on_chunk"](chunk, False)
+
+    indicator_module.Dictation.return_value.feed.assert_called_once_with(chunk, False)
+
+
+def test_the_wave_follows_the_voice_and_rests_in_silence(indicator):
+    window, _fake_watchdog = indicator
+    on_chunk = indicator_module.SilenceWatchdog.call_args.kwargs["on_chunk"]
+
+    on_chunk(b"\x00\x10" * 3200, False)
+    speaking = window._level
+    on_chunk(b"\x00\x10" * 3200, True)
+
+    assert speaking > 0
+    assert window._level == 0
 
 
 def test_shutdown_stops_the_microphone_before_pasting_the_last_phrase(indicator):
@@ -48,13 +63,16 @@ def test_shutdown_stops_the_microphone_before_pasting_the_last_phrase(indicator)
 
 
 def test_dictation_uses_the_model_for_the_current_language(monkeypatch, indicator):
-    _window, _fake_watchdog = indicator
+    window, _fake_watchdog = indicator
     monkeypatch.setattr(indicator_module.stt, "load", MagicMock())
     load_transcriber = indicator_module.Dictation.call_args.kwargs["load_transcriber"]
 
-    load_transcriber()
+    assert window._loading is True
+    transcribe = load_transcriber()
 
     indicator_module.stt.load.assert_called_once_with(indicator_module.paths.get_lang())
+    assert transcribe is indicator_module.stt.load.return_value
+    assert window._loading is False
 
 
 def test_a_preview_from_the_worker_thread_is_handed_to_the_main_loop(monkeypatch, indicator):
@@ -148,16 +166,3 @@ def test_drawing_the_wave_does_not_raise(indicator):
     result = window._on_draw(window, cairo_context)
 
     assert result is False
-
-
-def test_drawing_a_long_preview_paints_text_above_the_wave(indicator):
-    window, _fake_watchdog = indicator
-    window._set_preview("очень длинный черновик фразы " * 20)
-    surface = cairo.ImageSurface(cairo.FORMAT_ARGB32, indicator_module.WIDTH, indicator_module.HEIGHT)
-
-    window._on_draw(window, cairo.Context(surface))
-
-    surface.flush()
-    stride = surface.get_stride()
-    text_area = bytes(surface.get_data())[: stride * indicator_module.TEXT_HEIGHT]
-    assert any(text_area[3::4])  # some pixel of the text panel is not transparent
