@@ -189,3 +189,8 @@ a release.
   [PipeWire](https://pipewire.org/) — `parec` records the microphone.
 - [GTK3](https://www.gtk.org/) via [PyGObject](https://pygobject.readthedocs.io/)
   — renders the overlay.
+
+## License
+
+[MIT](LICENSE): use, change, fork and share it freely. The speech models are
+downloaded separately and keep their own licenses. Pull requests are welcome.
