@@ -23,6 +23,9 @@ class CinnamonKeybindings(KeybindingBackend):
     def _entry_settings(self, slot_name: str):
         return self._entry_settings_factory(ENTRY_SCHEMA, f"{PATH_BASE}/{slot_name}/")
 
+    def _binding(self, entry_settings) -> str:
+        return next(iter(entry_settings.get_strv("binding")), "")
+
     def bind(self, targets: list[KeybindingTarget]) -> None:
         entries = [entry for entry in self._settings.get_strv("custom-list") if entry != DUMMY_ENTRY]
 

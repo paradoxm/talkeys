@@ -1,6 +1,7 @@
 """How the recording overlay looks: coloured hills roll along the floor of a
 dark card and rise with the voice; the draft text sits above them. The hills
-stay grey until the speech model has loaded. Only drawing lives here; the
+stay grey until the speech model has loaded. A close button sits in the
+corner and shows the hotkey while the mouse is over it. Only drawing lives here; the
 window and the session are in indicator.py."""
 import math
 
@@ -25,8 +26,10 @@ HILLS = (
 )
 IDLE_WIDTH = 250
 WAVE_HEIGHT = 44
-MAX_TEXT_WIDTH = 576
+MAX_TEXT_WIDTH = 552
 MAX_TEXT_CHARS = 160  # about two lines; older words are dropped
+TEXT_LEFT, TEXT_RIGHT = 20, 44  # the close button sits right of the text
+BUTTON_SIZE = 28
 # Loudness (dB below full scale) drawn as a flat and as a full wave: from
 # quiet speech on a laptop microphone to loud speech close to it.
 QUIET_DB, LOUD_DB = -54.0, -18.0
@@ -41,7 +44,11 @@ def voice_level(rms: float) -> float:
 class Wave:
     """Draws one frame per `draw` call and carries the motion between them."""
 
-    def __init__(self) -> None:
+    def __init__(self, hint: str = "") -> None:
+        self._hint = hint  # the hotkey, shown over the hovered close button
+        self._hover = 0.0
+        # x, y, width, height of the close button in the last frame.
+        self.button = (0, 0, 0, 0)
         self._time: float | None = None
         self._level = self._voice = self._phase = 0.0
         self._loading = 1.0
@@ -51,10 +58,20 @@ class Wave:
         self._text_width = self._text_height = self._text_alpha = 0.0
 
     def draw(
-        self, cr, width: float, height: float, now: float, level: float, text: str, loading: bool
+        self,
+        cr,
+        width: float,
+        height: float,
+        now: float,
+        level: float,
+        text: str,
+        loading: bool,
+        hover: bool = False,
     ) -> None:
-        self._advance(now, level, text, loading)
-        card_width = max(IDLE_WIDTH, self._text_width + 40)
+        # The draft waits while the mouse is on the button, or the card would
+        # resize and move the button away from under it.
+        self._advance(now, level, self._text if hover else text, loading, hover)
+        card_width = max(IDLE_WIDTH, self._text_width + TEXT_LEFT + TEXT_RIGHT)
         card_height = WAVE_HEIGHT + self._text_height + min(4, self._text_height / 4)
         x, y = (width - card_width) / 2, height - 5 - card_height
         _draw_card(cr, x, y, card_width, card_height)
@@ -65,10 +82,14 @@ class Wave:
         cr.restore()
         if self._layout is not None:
             cr.set_source_rgba(0.98, 0.98, 0.97, self._text_alpha)
-            cr.move_to(x + 20, y + 8)
+            cr.move_to(x + TEXT_LEFT, y + 8)
             PangoCairo.show_layout(cr, self._layout)
+        self.button = (round(x + card_width) - 36, round(y) + 8, BUTTON_SIZE, BUTTON_SIZE)
+        self._draw_button(cr)
+        if self._hint and self._hover > 0.01:
+            _draw_hint(cr, self._hint, x + card_width, y - 6, self._hover)
 
-    def _advance(self, now: float, level: float, text: str, loading: bool) -> None:
+    def _advance(self, now: float, level: float, text: str, loading: bool, hover: bool) -> None:
         elapsed = now - self._time if self._time is not None else 0.0
         self._time = now
 
@@ -80,6 +101,7 @@ class Wave:
         self._voice = ease(self._voice, min(1.0, self._level * 1.35), 0.05)
         self._phase += elapsed * (1 + 1.6 * self._voice)  # flows faster while speaking
         self._loading = ease(self._loading, float(loading), 0.18)
+        self._hover = ease(self._hover, float(hover), 0.05)
 
         if text != self._text:
             self._text = text
@@ -99,6 +121,22 @@ class Wave:
             self._text_width = ease(self._text_width, 0, 0.09)
             self._text_height = ease(self._text_height, 0, 0.09)
         self._text_alpha = ease(self._text_alpha, float(bool(text and self._layout)), 0.05)
+
+    def _draw_button(self, cr) -> None:
+        left, top, size, _size = self.button
+        x, y, arm = left + size / 2, top + size / 2, 3.8
+        cr.new_sub_path()
+        cr.arc(x, y, 10.5, 0, 2 * math.pi)
+        cr.set_source_rgba(1, 1, 1, 0.08 + 0.16 * self._hover)
+        cr.fill()
+        cr.move_to(x - arm, y - arm)
+        cr.line_to(x + arm, y + arm)
+        cr.move_to(x + arm, y - arm)
+        cr.line_to(x - arm, y + arm)
+        cr.set_source_rgba(1, 1, 1, 0.60 + 0.40 * self._hover)
+        cr.set_line_width(1.6)
+        cr.set_line_cap(cairo.LINE_CAP_ROUND)
+        cr.stroke()
 
     def _draw_hills(self, cr, x: float, floor: float, width: float, now: float) -> None:
         drift = 0.07 * math.sin(self._phase * 0.7)
@@ -140,6 +178,24 @@ def _layout(text: str) -> Pango.Layout:
         shown = "…" + (rest or shown[8:])
         layout.set_text(shown, -1)
     return layout
+
+
+def _draw_hint(cr, text: str, right: float, bottom: float, opacity: float) -> None:
+    """A small label whose bottom right corner is at `right`, `bottom`."""
+    layout = PangoCairo.create_layout(cr)
+    layout.set_font_description(Pango.FontDescription.from_string("Sans 10"))
+    layout.set_text(text, -1)
+    text_width, text_height = layout.get_pixel_size()
+    width, height = text_width + 18, text_height + 6
+    _rounded_box(cr, right - width, bottom - height, width, height, 8)
+    cr.set_source_rgba(0.075, 0.085, 0.115, 0.95 * opacity)
+    cr.fill_preserve()
+    cr.set_source_rgba(1, 1, 1, 0.20 * opacity)
+    cr.set_line_width(1)
+    cr.stroke()
+    cr.set_source_rgba(0.98, 0.98, 0.97, opacity)
+    cr.move_to(right - width + 9, bottom - height + 3)
+    PangoCairo.show_layout(cr, layout)
 
 
 def _rounded_box(cr, x: float, y: float, width: float, height: float, radius: float) -> None:

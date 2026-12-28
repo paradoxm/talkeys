@@ -40,7 +40,7 @@ Super+R ─► talkeys-toggle ─► talkeys-indicator process (one per session)
                               ▼
                              paste.py: puts the phrase on the clipboard,
                                 presses Ctrl+V (Ctrl+Shift+V in terminals),
-                                restores your clipboard
+                                gives your clipboard back at the end
 ```
 
 - **Phrases, not single words.** The models recognize whole phrases, so text
@@ -53,7 +53,9 @@ Super+R ─► talkeys-toggle ─► talkeys-indicator process (one per session)
   off by token timestamps), which fixes endings and word choice at the cut.
 - **One paste per phrase.** Typing character by character with `xdotool`
   floods the input method (ibus) with key events and could freeze the X
-  session; a clipboard paste is a single keystroke.
+  session; a clipboard paste is a single keystroke. A phrase stays in the
+  clipboard until the app has read it (up to 3 s), so a busy page doesn't
+  lose text.
 - **The desktop stays responsive.** Recognition runs at `nice 10` on half of
   the CPU cores.
 - **Auto-stop.** The session ends after ~10s of real silence, or after 2
@@ -108,8 +110,8 @@ bind these in your Keyboard Shortcuts settings:
    shows above it.
 3. Pause for a moment — the finished phrase is pasted into the focused
    window.
-4. Press `Super+R` again, or just stop talking (10s of silence ends the
-   session).
+4. Press `Super+R` again, click the × on the card, or just stop talking (10s
+   of silence ends the session). Hovering the × shows the current hotkey.
 
 `Ctrl+Shift+R` switches the language for the next session (a notification
 shows the new one).
@@ -120,8 +122,10 @@ on a quiet signal.
 
 ## Known limitations
 
-- Your clipboard is restored after each paste only if it held text; an
-  image copied before dictating is lost.
+- While you dictate, the clipboard holds the last phrase. Your own text comes
+  back when the session ends; an image copied before dictating is lost.
+- An app frozen for more than 3 s, or a field that doesn't accept input at
+  the moment of the paste, still misses the phrase.
 - When the model decides a sentence ended at a pause, that phrase is pasted
   with a period; if you then continue the same sentence, the next phrase
   starts lowercase after it ("знаки. препинания"). Already pasted text is
@@ -167,7 +171,7 @@ older nerd-dictation-based versions of Talkeys are removed too.
 | --- | --- |
 | `recorder.py` | Start/stop a session from the hotkey, guarded by a lock |
 | `indicator.py` | The overlay window; owns the session's watchdog and dictation |
-| `wave.py` | How the overlay looks: the wave and the draft text |
+| `wave.py` | How the overlay looks: the wave, the draft text, the close button |
 | `watchdog.py` | Microphone capture, speech/silence per chunk, auto-stop |
 | `dictation.py` | Phrases, live draft, context, paste order |
 | `stt.py` | Model loading and recognition (`onnx-asr`) |
