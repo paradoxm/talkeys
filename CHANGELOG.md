@@ -1,6 +1,23 @@
 # CHANGELOG
 
 
+## v0.4.2 (2026-12-28)
+
+### Bug Fixes
+
+- Insert phrases right after a pause, even in a noisy room
+  ([#8](https://github.com/paradoxm/talkeys/pull/8),
+  [`d0863b8`](https://github.com/paradoxm/talkeys/commit/d0863b8bb11ffe27cbbe68c2e83e6e0296ade3b1))
+
+* fix: insert phrases right after a pause, even in a noisy room
+
+Loudness against a baseline pinned by the microphone's quiet first samples took room noise for
+  speech, so a phrase only ended at the 20 s limit. Silero VAD decides now. Apps that read the
+  clipboard once are no longer waited for 3 s.
+
+* fix: satisfy newer numpy type stubs
+
+
 ## v0.4.1 (2026-12-28)
 
 ### Bug Fixes
