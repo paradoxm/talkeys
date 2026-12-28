@@ -3,6 +3,7 @@ from types import SimpleNamespace
 from unittest.mock import MagicMock
 
 import numpy as np
+import onnx_asr
 import pytest
 
 from talkeys import paths, stt
@@ -82,3 +83,23 @@ def test_nothing_after_the_boundary_gives_empty_text():
 
 def test_every_language_the_user_can_switch_to_has_a_model():
     assert set(stt.MODEL_BY_LANG) == set(paths.LANGS)
+
+
+def test_the_speech_detector_judges_the_new_chunk_and_holds_through_a_dip(monkeypatch):
+    answers = iter([[0.9] * 24 + [0.1] * 7, [0.1] * 30 + [0.6], [0.4] * 31, [0.3] * 31, [0.4] * 31])
+    heard = []
+
+    def iter_probabilities(stream, _sample_rate):
+        heard.append(next(stream).waveforms[0])
+        return [SimpleNamespace(probabilities=np.array([[p]])) for p in next(answers)]
+
+    vad = SimpleNamespace(iter_probabilities=iter_probabilities)
+    monkeypatch.setattr(onnx_asr, "load_vad", MagicMock(return_value=SimpleNamespace(vad=vad)))
+    is_speech = stt.load_speech_detector()
+    chunk = np.full(3200, 16384, dtype=np.int16).tobytes()
+
+    # Old speech is ignored; 0.6 starts it, 0.4 keeps it, 0.3 ends it, 0.4 is not enough to restart.
+    assert [is_speech(chunk) for _ in range(5)] == [False, True, True, False, False]
+    assert len(heard[0]) == stt.VAD_FRAMES * stt.VAD_FRAME_SAMPLES
+    assert (heard[0] == 0.5).sum() == 3200
+    assert (heard[1] == 0.5).sum() == 6400

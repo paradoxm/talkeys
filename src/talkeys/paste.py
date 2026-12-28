@@ -6,6 +6,7 @@ import re
 import select
 import subprocess
 import time
+from pathlib import Path
 
 # Terminals paste with Ctrl+Shift+V; Ctrl+V there is a control character.
 TERMINAL_CLASSES = {
@@ -28,11 +29,11 @@ TERMINAL_CLASSES = {
 # not be taken for the target app's.
 SETTLE_SECONDS = 0.2
 # A busy app handles the paste keystroke late, so a phrase stays in the
-# clipboard until the app has read it. Chromium apps read twice: at the
-# keystroke and again when the page really inserts the text.
-READS_PER_PASTE = 2
-# shortcut: an app that reads once is waited for this long, and one frozen for
-# longer gets the wrong text; raise it if phrases still go missing.
+# clipboard until the app has read it. Chromium apps (Electron too) read twice:
+# at the keystroke and again when the page really inserts the text.
+CHROMIUM_READS = 2
+# shortcut: an app frozen for longer gets the wrong text; raise it if phrases
+# still go missing.
 READ_TIMEOUT_SECONDS = 3.0
 
 
@@ -46,6 +47,7 @@ class Paster:
         self._text = b""
         self._deadline = 0.0
         self._reads = 0
+        self._reads_expected = 1
 
     def paste(self, text: str) -> None:
         # shortcut: only a text clipboard is restored; an image copied before
@@ -61,7 +63,9 @@ class Paster:
         while self._count_reads(SETTLE_SECONDS):
             pass
         self._reads = 0
-        subprocess.run(["xdotool", "key", "--clearmodifiers", _paste_keys()], check=False)
+        window = _active_window()
+        self._reads_expected = CHROMIUM_READS if _is_chromium(window) else 1
+        subprocess.run(["xdotool", "key", "--clearmodifiers", _paste_keys(window)], check=False)
         self._deadline = time.monotonic() + READ_TIMEOUT_SECONDS
 
     def restore(self) -> None:
@@ -82,7 +86,7 @@ class Paster:
         return self._owner is not None and self._owner.poll() is None
 
     def _wait_until_read(self) -> None:
-        while self._owns_clipboard() and self._reads < READS_PER_PASTE:
+        while self._owns_clipboard() and self._reads < self._reads_expected:
             if not self._count_reads(max(0.0, self._deadline - time.monotonic())):
                 return
 
@@ -142,14 +146,33 @@ def _write_clipboard(data: bytes) -> None:
     subprocess.run(["xclip", "-selection", "clipboard", "-i"], input=data, timeout=2, check=True)
 
 
-def _paste_keys() -> str:
-    window = subprocess.run(
+def _active_window() -> str:
+    return subprocess.run(
         ["xdotool", "getactivewindow"], capture_output=True, text=True, check=False
     ).stdout.strip()
+
+
+def _window_property(window: str, name: str) -> str:
     if not window:
-        return "ctrl+v"
-    wm_class = subprocess.run(
-        ["xprop", "-id", window, "WM_CLASS"], capture_output=True, text=True, check=False
+        return ""
+    return subprocess.run(
+        ["xprop", "-id", window, name], capture_output=True, text=True, check=False
     ).stdout
+
+
+def _is_chromium(window: str) -> bool:
+    """Every Chromium build, Electron apps included, ships this file next to
+    its executable."""
+    pid = re.search(r"= (\d+)", _window_property(window, "_NET_WM_PID"))
+    if pid is None:
+        return False
+    try:
+        return Path(f"/proc/{pid[1]}/exe").resolve().with_name("chrome_100_percent.pak").exists()
+    except OSError:
+        return False  # the process is gone or belongs to another user
+
+
+def _paste_keys(window: str) -> str:
+    wm_class = _window_property(window, "WM_CLASS")
     names = {name.lower() for name in re.findall(r'"([^"]*)"', wm_class)}
     return "ctrl+shift+v" if names & TERMINAL_CLASSES else "ctrl+v"
