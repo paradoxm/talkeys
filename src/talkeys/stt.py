@@ -83,7 +83,7 @@ def load_speech_detector() -> Callable[[bytes], bool]:
         stream = AudioStream([AudioChunk(heard[None], np.array([len(heard)]))], batch_size=1)
         new_frames = -(-len(samples) // VAD_FRAME_SAMPLES)
         frames = list(vad.iter_probabilities(stream, SAMPLE_RATE))[-new_frames:]
-        probability = max((float(frame.probabilities.max()) for frame in frames), default=0.0)
+        probability = max((float(np.max(frame.probabilities)) for frame in frames), default=0.0)
         speaking = probability > (SPEECH_ENDS if speaking else SPEECH_STARTS)
         return speaking
 
