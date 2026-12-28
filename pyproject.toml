@@ -49,6 +49,7 @@ line-length = 100
 # `from gi.repository import ...` — there is no reordering that satisfies
 # both this API constraint and E402.
 "src/talkeys/indicator.py" = ["E402"]
+"src/talkeys/wave.py" = ["E402"]
 "src/talkeys/keybindings/cinnamon.py" = ["E402"]
 "src/talkeys/keybindings/gnome.py" = ["E402"]
 "src/talkeys/cli/indicator.py" = ["E402"]

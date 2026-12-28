@@ -1,4 +1,13 @@
-# Talkeys
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/logo-dark.svg">
+    <img src="docs/logo-light.svg" alt="Talkeys" width="320">
+  </picture>
+</h1>
+
+<p align="center">
+  <img src="docs/demo.gif" alt="Speech turning into punctuated text in a text editor, with a colourful wave and a live draft at the bottom of the screen" width="800">
+</p>
 
 Offline voice dictation for Linux. Press a hotkey and speak: a draft of what
 you're saying shows on screen as you talk, and each finished phrase — with
@@ -92,9 +101,11 @@ bind these in your Keyboard Shortcuts settings:
 
 ## Usage
 
-1. Press `Super+R`. A small animated wave appears at the bottom of the
-   screen.
-2. Speak. The draft of the current phrase shows in a strip above the wave.
+1. Press `Super+R`. A small card with a wave appears at the bottom of the
+   screen; the wave turns from grey to coloured once the model has loaded.
+   You can start speaking right away, nothing is lost.
+2. Speak. The wave rises with your voice, and the draft of the current phrase
+   shows above it.
 3. Pause for a moment — the finished phrase is pasted into the focused
    window.
 4. Press `Super+R` again, or just stop talking (10s of silence ends the
@@ -122,6 +133,10 @@ on a quiet signal.
   Ctrl+Shift+V; a terminal not on that list gets Ctrl+V.
 
 ## Troubleshooting
+
+`Super+R` also opens the main menu on Cinnamon: the menu is bound to the
+`Super` key itself. Right-click the menu button, choose Configure, and clear
+its keyboard shortcut.
 
 Errors from the recording process (e.g. a model that failed to load) go to
 `~/.local/share/nerd-dictation/dictate.log`.
@@ -152,6 +167,7 @@ older nerd-dictation-based versions of Talkeys are removed too.
 | --- | --- |
 | `recorder.py` | Start/stop a session from the hotkey, guarded by a lock |
 | `indicator.py` | The overlay window; owns the session's watchdog and dictation |
+| `wave.py` | How the overlay looks: the wave and the draft text |
 | `watchdog.py` | Microphone capture, speech/silence per chunk, auto-stop |
 | `dictation.py` | Phrases, live draft, context, paste order |
 | `stt.py` | Model loading and recognition (`onnx-asr`) |
