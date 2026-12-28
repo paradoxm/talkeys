@@ -42,7 +42,10 @@ class SilenceWatchdog(threading.Thread):
 
     def run(self) -> None:
         self._process = subprocess.Popen(
-            ["parec", "--raw", "--format=s16le", f"--rate={SAMPLE_RATE}", "--channels=1"],
+            [
+                "parec", "--raw", "--format=s16le", f"--rate={SAMPLE_RATE}", "--channels=1",
+                "--latency-msec=100",  # the default delivers audio in 2 s bursts
+            ],
             stdout=subprocess.PIPE,
         )
         try:
