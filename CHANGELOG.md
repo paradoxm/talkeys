@@ -1,6 +1,22 @@
 # CHANGELOG
 
 
+## v0.3.0 (2026-12-28)
+
+### Documentation
+
+- Add MIT license ([#4](https://github.com/paradoxm/talkeys/pull/4),
+  [`b5821fd`](https://github.com/paradoxm/talkeys/commit/b5821fd9101f40bbeaec4b7726e23f3f64a2f63d))
+
+- List every module in the README layout table ([#3](https://github.com/paradoxm/talkeys/pull/3),
+  [`e939143`](https://github.com/paradoxm/talkeys/commit/e9391433a04abec82169f3fb7d0b2c4af0f2f4cc))
+
+### Features
+
+- Move Russian recognition to GigaAM-v4 (int8) ([#5](https://github.com/paradoxm/talkeys/pull/5),
+  [`ffe1118`](https://github.com/paradoxm/talkeys/commit/ffe111804df6a1cf5f11ef630325df1e93013bf9))
+
+
 ## v0.2.0 (2026-11-12)
 
 ### Features
