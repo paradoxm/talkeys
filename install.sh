@@ -1,5 +1,5 @@
 #!/bin/bash
-# Offline voice dictation (GigaAM-v3 / Parakeet via onnx-asr) with hotkey
+# Offline voice dictation (GigaAM-v4 / Parakeet via onnx-asr) with hotkey
 # toggle, language switch, and an on-screen recording indicator.
 #
 # Everything Talkeys' own code needs lives inside one isolated venv at
@@ -46,7 +46,7 @@ fi
 "$APP_DIR/venv/bin/pip" install --quiet --upgrade pip
 "$APP_DIR/venv/bin/pip" install --quiet --upgrade "$SCRIPT_DIR"
 
-echo "==> Downloading speech models (Russian + English, ~1.5GB, into $APP_DIR/models)"
+echo "==> Downloading speech models (Russian + English, ~1GB, into $APP_DIR/models)"
 "$APP_DIR/venv/bin/python" -c 'from talkeys import stt; [stt.load(lang) for lang in stt.MODEL_BY_LANG]'
 
 [ -f "$CONFIG_DIR/lang" ] || echo ru > "$CONFIG_DIR/lang"
