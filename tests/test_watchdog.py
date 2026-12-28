@@ -145,3 +145,11 @@ def test_a_session_that_never_goes_quiet_stops_at_the_time_limit(monkeypatch):
 
     on_auto_stop.assert_called_once()
     assert len(fed) * watchdog.CHUNK_SECONDS <= watchdog.MAX_SESSION_SECONDS + 1
+
+
+def test_the_microphone_is_read_without_the_default_two_second_buffering(monkeypatch):
+    watch, _on_auto_stop, _process = make_watchdog(monkeypatch, [])
+
+    watch.run()
+
+    assert "--latency-msec=100" in subprocess.Popen.call_args.args[0]
