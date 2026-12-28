@@ -1,6 +1,18 @@
 # CHANGELOG
 
 
+## v0.4.1 (2026-12-28)
+
+### Bug Fixes
+
+- Keep a phrase in the clipboard until the app has read it
+  ([#7](https://github.com/paradoxm/talkeys/pull/7),
+  [`1d8de92`](https://github.com/paradoxm/talkeys/commit/1d8de92b7ac407345f98ca5812d26ef0554777d0))
+
+A busy page handles the paste keystroke late and got the restored old clipboard instead of the
+  phrase. Also add a close button to the overlay that shows the bound hotkey on hover.
+
+
 ## v0.4.0 (2026-12-28)
 
 ### Features
